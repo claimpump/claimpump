@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pump.fun Rewards Claimer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@solana/web3.js@latest/lib/index.iife.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', system_ui, sans-serif; }
+        .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; font-weight: 600; }
+        .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); }
+        .reward-card { transition: all 0.2s ease; }
+        .reward-card:active { transform: scale(0.985); }
+        @media (max-width: 640px) {
+            .hero-title { font-size: 2.6rem !important; line-height: 1.05 !important; }
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-white">
+    <!-- Header -->
+    <div class="border-b border-white/10 sticky top-0 z-50 bg-zinc-950/95 backdrop-blur">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-x-3">
+                <div class="w-9 h-9 bg-gradient-to-br from-violet-500 to-emerald-400 rounded-2xl flex items-center justify-center">
+                    <i class="fa-solid fa-rocket text-white text-xl"></i>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-semibold tracking-tighter">Pump Rewards</h1>
+            </div>
+            
+            <div id="wallet-info" class="hidden items-center gap-x-2 bg-zinc-900 border border-white/10 px-3 py-1.5 rounded-3xl text-sm">
+                <div class="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></div>
+                <span id="wallet-address" class="font-mono text-xs sm:text-sm"></span>
+            </div>
+            
+            <button id="connect-btn" onclick="connectWallet()"
+                    class="flex items-center gap-x-2 bg-white text-black px-5 py-2.5 rounded-3xl font-semibold text-sm active:bg-zinc-200">
+                <i class="fa-solid fa-wallet mr-2"></i>
+                <span id="connect-text">Connect Wallet</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-12">
+        
+        <!-- Hero -->
+        <div class="text-center mb-8">
+            <div class="inline px-3 py-1 text-xs bg-zinc-900 border border-white/10 rounded-3xl mb-4">PERMISSIONLESS CLAIMING</div>
+            <h2 class="hero-title font-display text-5xl sm:text-6xl font-semibold tracking-tighter">Claim for anyone</h2>
+            <p class="mt-3 text-zinc-400">Connect your wallet to sign • Scan &amp; claim for any address</p>
+        </div>
+
+        <div class="max-w-3xl mx-auto">
+            
+            <!-- Disconnected -->
+            <div id="disconnected-state" class="glass rounded-3xl p-8 text-center border border-white/10">
+                <div class="mx-auto w-14 h-14 bg-zinc-900 rounded-2xl flex items-center justify-center mb-5">
+                    <i class="fa-solid fa-link text-3xl text-zinc-400"></i>
+                </div>
+                <h3 class="text-2xl font-semibold mb-2">Connect your wallet to start</h3>
+                <p class="text-zinc-400 mb-6 text-sm">Your wallet is only used for signing transactions</p>
+                <button onclick="connectWallet()" 
+                        class="w-full sm:w-auto px-8 py-3.5 bg-white text-black rounded-3xl font-semibold flex items-center justify-center gap-x-2">
+                    <i class="fa-solid fa-wallet"></i>
+                    <span>Connect Wallet</span>
+                </button>
+            </div>
+
+            <!-- Main Content -->
+            <div id="main-content" class="hidden">
+                
+                <!-- Target Wallet -->
+                <div class="glass rounded-3xl p-6 border border-white/10 mb-6">
+                    <label class="text-xs font-medium text-zinc-400 tracking-wider">SCAN REWARDS FOR THIS ADDRESS</label>
+                    <div class="flex gap-2 mt-2">
+                        <input id="target-wallet" type="text" 
+                               class="flex-1 bg-zinc-900 border border-white/10 focus:border-violet-500 px-4 py-3 rounded-2xl font-mono text-sm"
+                               placeholder="Enter wallet address (can be anyone)">
+                        <button onclick="useConnectedWallet()" 
+                                class="px-4 bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 rounded-2xl text-xs font-medium border border-white/10 whitespace-nowrap">
+                            Use Mine
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-zinc-500 mt-1.5">You can claim for others — claiming is permissionless</p>
+                </div>
+
+                <!-- Scan Button -->
+                <div class="flex justify-center mb-6">
+                    <button onclick="scanRewards()" 
+                            class="flex items-center justify-center gap-x-2 bg-violet-600 hover:bg-violet-500 active:bg-violet-700 px-8 py-3.5 rounded-3xl font-semibold w-full sm:w-auto">
+                        <i class="fa-solid fa-search mr-2"></i>
+                        <span>Scan for Unclaimed Rewards</span>
+                    </button>
+                </div>
+
+                <!-- Optional Mints -->
+                <div class="glass rounded-3xl p-6 border border-white/10 mb-6">
+                    <label class="text-xs font-medium text-zinc-400">ADD SPECIFIC MINTS (for fee sharing)</label>
+                    <div class="flex gap-2 mt-2">
+                        <input id="mint-input" type="text" class="flex-1 bg-zinc-900 border border-white/10 px-4 py-3 rounded-2xl text-sm font-mono" placeholder="Mint address">
+                        <button onclick="addMint()" class="px-5 bg-zinc-800 active:bg-zinc-700 rounded-2xl text-sm font-medium border border-white/10">Add</button>
+                    </div>
+                    <div id="mint-list" class="flex flex-wrap gap-2 mt-3 text-xs"></div>
+                </div>
+
+                <!-- Results -->
+                <div id="results-section" class="hidden">
+                    <div class="flex items-center justify-between mb-4 px-1">
+                        <h3 class="font-semibold">Unclaimed Rewards</h3>
+                        <div class="text-xs px-3 py-1 bg-zinc-900 rounded-2xl border border-white/10">
+                            <span id="total-claimable">0</span> found
+                        </div>
+                    </div>
+
+                    <div id="rewards-list" class="space-y-3"></div>
+
+                    <div class="mt-8">
+                        <button onclick="claimSelected()" id="claim-btn" disabled
+                                class="w-full flex items-center justify-center gap-x-3 bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 disabled:bg-zinc-700 text-black font-semibold px-8 py-4 rounded-3xl text-lg">
+                            <i class="fa-solid fa-handshake mr-2"></i>
+                            <span>Claim Selected Rewards</span>
+                        </button>
+                    </div>
+                    <p class="text-center text-xs text-zinc-500 mt-3">Anyone can trigger claims. Funds go to the rightful recipients.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let connectedWallet = null;
+        let connection = null;
+        let selectedRewards = new Set();
+        let currentRewards = [];
+        let addedMints = [];
+
+        function initConnection() {
+            connection = new solanaWeb3.Connection("https://api.mainnet-beta.solana.com", "confirmed");
+        }
+
+        async function connectWallet() {
+            if (!window.solana) {
+                alert("Please install Phantom or another Solana wallet.");
+                return;
+            }
+            try {
+                const resp = await window.solana.connect();
+                connectedWallet = resp.publicKey.toString();
+
+                document.getElementById('disconnected-state').classList.add('hidden');
+                document.getElementById('main-content').classList.remove('hidden');
+                document.getElementById('wallet-info').classList.remove('hidden');
+                document.getElementById('wallet-info').classList.add('flex');
+
+                document.getElementById('wallet-address').textContent = 
+                    connectedWallet.slice(0,4) + '...' + connectedWallet.slice(-4);
+
+                const btn = document.getElementById('connect-btn');
+                btn.innerHTML = `<i class="fa-solid fa-check mr-2"></i> Connected`;
+                btn.onclick = () => window.location.reload();
+
+                // Auto-fill target wallet with connected address
+                document.getElementById('target-wallet').value = connectedWallet;
+
+            } catch (e) {
+                alert("Failed to connect wallet.");
+            }
+        }
+
+        function useConnectedWallet() {
+            if (!connectedWallet) {
+                alert("Please connect your wallet first.");
+                return;
+            }
+            document.getElementById('target-wallet').value = connectedWallet;
+        }
+
+        function addMint() {
+            const input = document.getElementById('mint-input');
+            const mint = input.value.trim();
+            if (!mint || addedMints.includes(mint)) return;
+            addedMints.push(mint);
+            renderMintList();
+            input.value = '';
+        }
+
+        function renderMintList() {
+            const container = document.getElementById('mint-list');
+            container.innerHTML = '';
+            addedMints.forEach((mint, i) => {
+                const tag = document.createElement('div');
+                tag.className = `flex items-center gap-x-2 bg-zinc-900 border border-white/10 px-3 py-1 rounded-2xl text-xs font-mono`;
+                tag.innerHTML = `
+                    <span>${mint.slice(0,6)}...${mint.slice(-4)}</span>
+                    <button onclick="removeMint(${i})" class="text-zinc-400 active:text-red-400 px-1"><i class="fa-solid fa-times"></i></button>
+                `;
+                container.appendChild(tag);
+            });
+        }
+
+        function removeMint(index) {
+            addedMints.splice(index, 1);
+            renderMintList();
+        }
+
+        async function scanRewards() {
+            const targetInput = document.getElementById('target-wallet').value.trim();
+            if (!targetInput) {
+                alert("Please enter a target wallet address.");
+                return;
+            }
+            if (!connectedWallet) {
+                alert("Please connect your wallet to sign transactions.");
+                return;
+            }
+
+            const resultsSection = document.getElementById('results-section');
+            const list = document.getElementById('rewards-list');
+            list.innerHTML = `<div class="flex justify-center py-8"><div class="animate-spin h-8 w-8 border-b-2 border-violet-500 rounded-full"></div></div>`;
+            resultsSection.classList.remove('hidden');
+
+            currentRewards = [];
+            selectedRewards.clear();
+
+            try {
+                // Scan aggregated
+                const agg = await fetch(`https://pumpdev.io/api/claim-account?publicKey=${targetInput}`);
+                const aggData = await agg.json();
+                if (aggData.totalClaimable > 0) {
+                    currentRewards.push({
+                        id: 'aggregated', type: 'aggregated', label: 'Aggregated Creator Fees',
+                        claimable: aggData.totalClaimable, hasFeeSharing: false, targetWallet: targetInput
+                    });
+                }
+
+                // Scan specific mints
+                for (const mint of addedMints) {
+                    const res = await fetch(`https://pumpdev.io/api/claim-account?publicKey=${targetInput}&mint=${mint}`);
+                    const data = await res.json();
+                    if (data.totalClaimable > 0 || data.hasFeeSharing) {
+                        currentRewards.push({
+                            id: mint, type: 'per-coin', label: mint.slice(0,6)+'...'+mint.slice(-4),
+                            mint, claimable: data.totalClaimable, hasFeeSharing: data.hasFeeSharing,
+                            shareholders: data.shareholders || [], targetWallet: targetInput
+                        });
+                    }
+                }
+
+                renderRewards();
+            } catch (e) {
+                list.innerHTML = `<div class="text-center py-6 text-red-400">Scan failed. Try again.</div>`;
+            }
+        }
+
+        function renderRewards() {
+            const container = document.getElementById('rewards-list');
+            container.innerHTML = '';
+            let total = 0;
+
+            currentRewards.forEach(reward => {
+                total += reward.claimable || 0;
+                const isSelected = selectedRewards.has(reward.id);
+
+                const card = document.createElement('div');
+                card.className = `reward-card glass border border-white/10 rounded-3xl p-4 flex gap-4 cursor-pointer ${isSelected ? 'ring-2 ring-emerald-500' : ''}`;
+
+                let html = `
+                    <div class="flex-1">
+                        <div class="flex items-start gap-x-3">
+                            <input type="checkbox" class="mt-1 w-5 h-5 accent-emerald-500" 
+                                   ${isSelected ? 'checked' : ''} 
+                                   onchange="toggleReward('${reward.id}', this.checked)">
+                            <div>
+                                <div class="font-semibold">${reward.label}</div>
+                                <div class="text-xs text-zinc-400">${reward.hasFeeSharing ? 'Fee Sharing' : 'Creator Fee'}</div>
+                            </div>
+                        </div>
+                `;
+
+                if (reward.hasFeeSharing && reward.shareholders?.length) {
+                    html += `<div class="pl-8 mt-2 text-xs text-emerald-400">`;
+                    reward.shareholders.forEach(s => html += `<div>• ${s.address.slice(0,6)}... (${s.sharePercent}%)</div>`);
+                    html += `</div>`;
+                }
+
+                html += `</div>
+                    <div class="text-right">
+                        <div class="font-mono text-2xl font-semibold">${reward.claimable.toFixed(3)}</div>
+                        <div class="text-xs text-emerald-400">SOL</div>
+                    </div>`;
+
+                card.innerHTML = html;
+                card.onclick = (e) => {
+                    if (e.target.type !== 'checkbox') {
+                        const cb = card.querySelector('input[type="checkbox"]');
+                        cb.checked = !cb.checked;
+                        toggleReward(reward.id, cb.checked);
+                    }
+                };
+                container.appendChild(card);
+            });
+
+            document.getElementById('total-claimable').textContent = total.toFixed(2);
+            updateClaimButton();
+        }
+
+        function toggleReward(id, checked) {
+            checked ? selectedRewards.add(id) : selectedRewards.delete(id);
+            renderRewards();
+        }
+
+        function updateClaimButton() {
+            document.getElementById('claim-btn').disabled = selectedRewards.size === 0;
+        }
+
+        async function claimSelected() {
+            const btn = document.getElementById('claim-btn');
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Claiming...`;
+            btn.disabled = true;
+
+            let success = 0;
+
+            for (const id of selectedRewards) {
+                const reward = currentRewards.find(r => r.id === id);
+                if (!reward) continue;
+
+                try {
+                    const endpoint = reward.hasFeeSharing ? 'claim-distribute' : 'claim-account';
+                    const body = { publicKey: reward.targetWallet };
+                    if (reward.mint) body.mint = reward.mint;
+
+                    const res = await fetch(`https://pumpdev.io/api/${endpoint}`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+                    });
+
+                    const txBuffer = await res.arrayBuffer();
+                    const tx = solanaWeb3.VersionedTransaction.deserialize(new Uint8Array(txBuffer));
+
+                    const signed = await window.solana.signTransaction(tx);
+                    await connection.sendRawTransaction(signed.serialize());
+                    success++;
+                } catch (err) {
+                    console.error(err);
+                    alert(`Failed to claim: ${reward.label}`);
+                }
+            }
+
+            btn.innerHTML = `<i class="fa-solid fa-handshake mr-2"></i> Claim Selected Rewards`;
+            btn.disabled = false;
+
+            if (success > 0) {
+                alert(`Claimed ${success} reward(s) successfully!`);
+                scanRewards();
+            }
+        }
+
+        function init() {
+            initConnection();
+
+            const mintInput = document.getElementById('mint-input');
+            mintInput.addEventListener('keypress', e => { if (e.key === 'Enter') addMint(); });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
